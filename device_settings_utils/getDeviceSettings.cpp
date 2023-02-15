@@ -80,7 +80,10 @@ void getHDCPTvPowerState() {
 
     FILE fp_old = *stdout;  // preserve the original stdout
     // redirect stdout to null to avoid printing debug prints from other modules
-    *stdout = *fopen("/dev/null","w");
+    FILE *fp_null = fopen("/dev/null","w");  // CID: 18688 Resouce leak, Failing to save or free storage allocated by fopen("/dev/null", "w") leaks it
+    if(fp_null != NULL) {
+        *stdout = *fp_null;
+    }
     /*Unknown needs to be displayed if Component out is active*/
     int hdcpStatus = 3;
     bool isHDMIConnected = false;
@@ -118,10 +121,12 @@ void getHDCPTvPowerState() {
     IARM_Bus_Disconnect();
     IARM_Bus_Term();
 
-    *stdout=fp_old;  // restore stdout
+    *stdout = fp_old;  // restore stdout
 
     printf("%d\r\n", hdcpStatus );
-
+    if(fp_null != NULL) {
+        fclose(fp_null);  // CID: 18688 Resouce leak, Failing to save or free storage allocated by fopen("/dev/null", "w") leaks it
+    }  
 }
 
 void setFPTimeFormat(int timeformat) {

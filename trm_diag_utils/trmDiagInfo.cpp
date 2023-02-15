@@ -94,23 +94,43 @@ void iarmBusInit( void ) {
     }
     FILE fp_old = *stdout;  // preserve the original stdout
     #ifdef DISABLE_DEBUG
-    *stdout = *fopen("/dev/null","w");
+    FILE *fp_null = fopen("/dev/null","w");  // CID: 18590 Resource leak, leaked_storage: Failing to save or free storage allocated by fopen("/dev/null", "w") leaks it.
+    if(fp_null != NULL) 
+    {  
+        *stdout = *fp_null;
+    }  
     #endif
     /* Initialization with IARM and Register RPC for the clients */
     IARM_Bus_Init("getTRMDiagInfo");
     IARM_Bus_Connect();
-    *stdout=fp_old;  // restore stdout
     iarmBusInitialized = true;
+    #ifdef DISABLE_DEBUG  // CID: 18590 Resource leak, leaked_storage: Failing to save or free storage allocated by fopen("/dev/null", "w") leaks it.
+    *stdout = fp_old;  // restore stdout
+    if (fp_null != NULL)
+    {  
+        fclose(fp_null);
+    }
+    #endif
 }
 
 void iarmBusDisconnect(void) {
     FILE fp_old = *stdout;  // preserve the original stdout
     #ifdef DISABLE_DEBUG
-    *stdout = *fopen("/dev/null","w");
+    FILE *fp_null = fopen("/dev/null","w"); // CID: 18514 Resource leak, Failing to save or free storage allocated by fopen("/dev/null", "w") leaks it.
+    if (fp_null != NULL)
+    {
+        *stdout = *fp_null;
+    }
     #endif
     IARM_Bus_Disconnect();
     IARM_Bus_Term();
-    *stdout=fp_old;  // restore stdout
+    #ifdef DISABLE_DEBUG  // CID: 18514 Resource leak, Failing to save or free storage allocated by fopen("/dev/null", "w") leaks it.
+    *stdout = fp_old;  // restore stdout
+    if (fp_null != NULL)
+    {
+        fclose(fp_null);
+    }  
+    #endif
 }
 
 static int getDiagParameter(TRMMessageType_t type)
@@ -191,8 +211,9 @@ void MsgProcessor::operator() (const TRM::GetAllReservationsResponse &msg)
         int tuner = 0;
         int tunerTokenLen = 0 ;
         numberOfReservedTuners = allReservations.size();
-        if ( 0 != numberOfReservedTuners ) {
-            tunerReservationList = (char**) malloc(numberOfReservedTuners * maxTunerTokenLen * sizeof(char));
+        if ( 0 != numberOfReservedTuners ) 
+        {
+            tunerReservationList = (char**) malloc(numberOfReservedTuners * maxTunerTokenLen * sizeof(char*)); // CID 18434: Wrong sizeof argument (SIZEOF_MISMATCH)
         }
         for (it = allReservations.begin(); it != allReservations.end(); it++)
         {
@@ -231,7 +252,7 @@ void MsgProcessor::operator() (const TRM::GetAllConnectedDeviceIdsResponse &msg)
         const std::list<std::string> & DeviceIds = msg.getDeviceIds();
         size = DeviceIds.size();
         numberOfConnectedDevices = size ; 
-        connectedDeviceIds = (char**) malloc( size * maxDeviceIdLen * sizeof(char) );
+        connectedDeviceIds = (char**) malloc( size * maxDeviceIdLen * sizeof(char*) ); // CID 18227 : Wrong sizeof argument (SIZEOF_MISMATCH).
         std::list<std::string>::const_iterator it;
         
         for (it = DeviceIds.begin(); it != DeviceIds.end(); it++) {
@@ -257,7 +278,7 @@ void MsgProcessor::operator() (const TRM::GetTRMConnectionEvents &msg)
     int statusCode = msg.getStatus().getStatusCode();
     char mockMessage[] = "Connection Error ";
     
-    connectionErrorList = (char**) malloc(  maxDeviceIdLen * sizeof(char) );
+    connectionErrorList = (char**) malloc(  maxDeviceIdLen * sizeof(char*) ); // CID 18553 : Wrong sizeof argument (SIZEOF_MISMATCH)
     if (TRM::ResponseStatus::kOk == statusCode)
     {
         printf("(GetTRMConnectionEvents) Sucess = %d\r\n",statusCode);
@@ -266,8 +287,8 @@ void MsgProcessor::operator() (const TRM::GetTRMConnectionEvents &msg)
     }
     else
     {
-        connectionErrorList[0] = (char*) malloc( strlen(mockMessage) * sizeof(char));
-        strncpy(connectionErrorList[0], mockMessage, strlen(mockMessage));
+        connectionErrorList[0] = (char*) malloc(( strlen(mockMessage) * sizeof(char))+1); //CID 137111: Buffer not null terminated (BUFFER_SIZE)
+        connectionErrorList[0] = strdup(mockMessage);
         numberOfConnectionErrors = 1 ;
     }
 }
